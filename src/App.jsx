@@ -1,54 +1,13 @@
 import { useState, useEffect, useCallback } from "react";
-import { supabase } from "./supabaseClient";
 
-// ── Helpers de conversão DB ↔ App ──────────────────────────────────────────
-function casoFromDB(row) {
-  return {
-    id: row.id, nome: row.nome, turma: row.turma,
-    dataNasc: row.data_nasc || "", nomeEE: row.nome_ee || "",
-    contactoEE: row.contacto_ee || "", dataEntrada: row.data_entrada || "",
-    motivo: row.motivo, estado: row.estado, prioridade: row.prioridade,
-    tecnico: row.tecnico || "", ultimoContacto: row.ultimo_contacto || "",
-    proximaAcao: row.proxima_acao || "", dataProximaAcao: row.data_proxima_acao || "",
-    entidades: row.entidades || "", observacoes: row.observacoes || "",
-    dataEncerramento: row.data_encerramento || "", documentos: row.documentos || "",
-  };
-}
+// ── Storage helpers ──────────────────────────────────────────────────────────
+const STORAGE_KEY = "casos";
+const CONTACT_KEY = "contactos";
 
-function casoToDB(c) {
-  return {
-    id: c.id, nome: c.nome, turma: c.turma,
-    data_nasc: c.dataNasc || null, nome_ee: c.nomeEE,
-    contacto_ee: c.contactoEE, data_entrada: c.dataEntrada || null,
-    motivo: c.motivo, estado: c.estado, prioridade: c.prioridade,
-    tecnico: c.tecnico, ultimo_contacto: c.ultimoContacto || null,
-    proxima_acao: c.proximaAcao, data_proxima_acao: c.dataProximaAcao || null,
-    entidades: c.entidades, observacoes: c.observacoes,
-    data_encerramento: c.dataEncerramento || null, documentos: c.documentos,
-  };
-}
-
-function contactoFromDB(row) {
-  return {
-    id: row.id, idCaso: row.id_caso, nomeAluno: row.nome_aluno,
-    data: row.data || "", tipo: row.tipo,
-    intervenientes: row.intervenientes || "", sumario: row.sumario,
-    proximoPasso: row.proximo_passo || "", tecnico: row.tecnico || "",
-  };
-}
-
-function contactoToDB(c) {
-  return {
-    id: c.id, id_caso: c.idCaso, nome_aluno: c.nomeAluno,
-    data: c.data || null, tipo: c.tipo,
-    intervenientes: c.intervenientes, sumario: c.sumario,
-    proximo_passo: c.proximoPasso, tecnico: c.tecnico,
-  };
-}
-
-// ── Constants ────────────────────────────────────────────────────────────────
 const EMPTY_CASO = {
-  id: "", nome: "", turma: "", dataNasc: "", nomeEE: "", contactoEE: "",
+  id: "", nome: "", turma: "", dataNasc: "", sexo: "", nacionalidade: "",
+  concelho: "", ase: "", anoLetivo: "", tipologia: "",
+  nomeEE: "", contactoEE: "",
   dataEntrada: "", motivo: "", estado: "Em Triagem", prioridade: "Média",
   tecnico: "", ultimoContacto: "", proximaAcao: "", dataProximaAcao: "",
   entidades: "", observacoes: "", dataEncerramento: "", documentos: ""
@@ -61,7 +20,25 @@ const EMPTY_CONTACT = {
 
 const ESTADOS = ["Em Triagem", "Em Acompanhamento", "Referenciado", "Suspenso", "Encerrado"];
 const PRIORIDADES = ["Alta", "Média", "Baixa"];
+const SEXOS = ["Feminino", "Masculino"];
+const ASE_ESCALOES = ["Escalão A", "Escalão B", "Escalão C", "Não beneficia"];
+const ANOS_LETIVOS = ["2023-2024", "2024-2025", "2025-2026", "2026-2027"];
+const TIPOLOGIAS = ["Abandono escolar", "Absentismo escolar", "Comportamentos de risco/desviante", "Negligência", "Maus tratos", "Dificuldades económicas", "Desestruturação familiar", "Apoios sociais", "Outros"];
 const TIPOS_CONTACTO = ["Reunião presencial", "Contacto telefónico", "Email", "Visita domiciliária", "Articulação externa", "Outro"];
+
+const DEMO_CASOS = [
+  { id:"C001", nome:"Ana Silva", turma:"10.º A", dataNasc:"2008-03-12", sexo:"Feminino", nacionalidade:"Portuguesa", concelho:"Lisboa", ase:"Escalão A", anoLetivo:"2024-2025", tipologia:"Absentismo escolar", nomeEE:"Maria Silva", contactoEE:"912 345 678", dataEntrada:"2024-09-15", motivo:"Absentismo escolar recorrente", estado:"Em Acompanhamento", prioridade:"Alta", tecnico:"Assistente Social", ultimoContacto:"2025-03-20", proximaAcao:"Reunião com EE", dataProximaAcao:"2025-04-02", entidades:"CPCJ", observacoes:"Família monoparental com dificuldades económicas", dataEncerramento:"", documentos:"" },
+  { id:"C002", nome:"João Santos", turma:"11.º B", dataNasc:"2007-07-25", sexo:"Masculino", nacionalidade:"Portuguesa", concelho:"Lisboa", ase:"Não beneficia", anoLetivo:"2024-2025", tipologia:"Comportamentos de risco/desviante", nomeEE:"Pedro Santos", contactoEE:"934 567 890", dataEntrada:"2024-10-01", motivo:"Comportamento disruptivo", estado:"Em Acompanhamento", prioridade:"Média", tecnico:"Assistente Social", ultimoContacto:"2025-03-18", proximaAcao:"Contacto telefónico EE", dataProximaAcao:"2025-03-28", entidades:"GAAF", observacoes:"Acompanhamento psicológico em curso", dataEncerramento:"", documentos:"" },
+  { id:"C003", nome:"Beatriz Costa", turma:"9.º C", dataNasc:"2008-11-08", sexo:"Feminino", nacionalidade:"Portuguesa", concelho:"Amadora", ase:"Escalão B", anoLetivo:"2024-2025", tipologia:"Negligência", nomeEE:"Carla Costa", contactoEE:"961 234 567", dataEntrada:"2024-11-10", motivo:"Suspeita de negligência familiar", estado:"Referenciado", prioridade:"Alta", tecnico:"Assistente Social", ultimoContacto:"2025-03-15", proximaAcao:"Aguardar resposta CPCJ", dataProximaAcao:"2025-04-05", entidades:"CPCJ, Seg. Social", observacoes:"Processo aberto na CPCJ a 12/01/2025", dataEncerramento:"", documentos:"Sinalização CPCJ (12/01/2025)" },
+  { id:"C004", nome:"Miguel Ferreira", turma:"12.º A", dataNasc:"2006-04-30", sexo:"Masculino", nacionalidade:"Brasileira", concelho:"Lisboa", ase:"Escalão A", anoLetivo:"2024-2025", tipologia:"Dificuldades económicas", nomeEE:"Ana Ferreira", contactoEE:"916 789 012", dataEntrada:"2025-01-20", motivo:"Dificuldades económicas / apoio ASE", estado:"Em Triagem", prioridade:"Baixa", tecnico:"Assistente Social", ultimoContacto:"2025-03-22", proximaAcao:"Verificar documentos ASE", dataProximaAcao:"2025-03-31", entidades:"", observacoes:"Pedido de escalão A — aguarda documentação", dataEncerramento:"", documentos:"" },
+  { id:"C005", nome:"Sofia Rodrigues", turma:"10.º D", dataNasc:"2008-06-14", sexo:"Feminino", nacionalidade:"Portuguesa", concelho:"Oeiras", ase:"Não beneficia", anoLetivo:"2024-2025", tipologia:"Outros", nomeEE:"Rui Rodrigues", contactoEE:"925 678 901", dataEntrada:"2025-02-05", motivo:"Isolamento social / bullying", estado:"Em Acompanhamento", prioridade:"Média", tecnico:"Assistente Social", ultimoContacto:"2025-03-19", proximaAcao:"Sessão de mediação", dataProximaAcao:"2025-04-03", entidades:"SPO", observacoes:"A trabalhar com SPO e diretora de turma", dataEncerramento:"", documentos:"" },
+];
+
+const DEMO_CONTACTOS = [
+  { id:"ct1", idCaso:"C001", nomeAluno:"Ana Silva", data:"2024-09-15", tipo:"Reunião presencial", intervenientes:"EE, Diretora de Turma", sumario:"Primeira reunião. Identificadas dificuldades económicas e ausências.", proximoPasso:"Contactar CPCJ", tecnico:"AS" },
+  { id:"ct2", idCaso:"C002", nomeAluno:"João Santos", data:"2024-10-05", tipo:"Reunião presencial", intervenientes:"Aluno, DT", sumario:"Sessão de mediação de conflitos. Aluno mostra abertura para mudança.", proximoPasso:"Encaminhar para GAAF", tecnico:"AS" },
+  { id:"ct3", idCaso:"C003", nomeAluno:"Beatriz Costa", data:"2024-11-20", tipo:"Articulação externa", intervenientes:"CPCJ", sumario:"Sinalização enviada. CPCJ abre processo.", proximoPasso:"Aguardar visita domiciliária", tecnico:"AS" },
+];
 
 // ── Styles ────────────────────────────────────────────────────────────────────
 const prio = { Alta: { bg:"#fee2e2", text:"#991b1b", dot:"#ef4444" }, Média: { bg:"#fef9c3", text:"#854d0e", dot:"#eab308" }, Baixa: { bg:"#dcfce7", text:"#166534", dot:"#22c55e" } };
@@ -74,18 +51,20 @@ const estadoCfg = {
 };
 
 // ── CSV Export ────────────────────────────────────────────────────────────────
-function exportCSV(casos) {
-  const header = "ID;Nome;Turma;Data Nasc.;EE;Contacto EE;Data Entrada;Motivo;Estado;Prioridade;Técnico;Último Contacto;Próxima Ação;Data Próx. Ação;Entidades;Observações;Documentos;Data Encerramento";
+function exportCSV(casos, contactos) {
+  const header = "ID;Nome;Turma;Data Nasc.;Sexo;Nacionalidade;Concelho;ASE;Ano Letivo;Tipologia;EE;Contacto EE;Data Entrada;Motivo;Estado;Prioridade;Técnico;Último Contacto;Próxima Ação;Data Próx. Ação;Entidades;Observações;Documentos;Data Encerramento";
   const rows = casos.map(c =>
-    [c.id, c.nome, c.turma, c.dataNasc, c.nomeEE, c.contactoEE, c.dataEntrada, c.motivo, c.estado, c.prioridade, c.tecnico, c.ultimoContacto, c.proximaAcao, c.dataProximaAcao, c.entidades, c.observacoes, c.documentos || "", c.dataEncerramento]
+    [c.id, c.nome, c.turma, c.dataNasc, c.sexo || "", c.nacionalidade || "", c.concelho || "", c.ase || "", c.anoLetivo || "", c.tipologia || "", c.nomeEE, c.contactoEE, c.dataEntrada, c.motivo, c.estado, c.prioridade, c.tecnico, c.ultimoContacto, c.proximaAcao, c.dataProximaAcao, c.entidades, c.observacoes, c.documentos || "", c.dataEncerramento]
       .map(v => `"${(v || "").replace(/"/g, '""')}"`)
       .join(";")
   );
   const blob = new Blob(["\uFEFF" + header + "\n" + rows.join("\n")], { type: "text/csv;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
-  a.href = url; a.download = `casos_sociais_${new Date().toISOString().split("T")[0]}.csv`;
-  a.click(); URL.revokeObjectURL(url);
+  a.href = url;
+  a.download = `casos_sociais_${new Date().toISOString().split("T")[0]}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
 }
 
 function exportContactosCSV(contactos) {
@@ -97,9 +76,11 @@ function exportContactosCSV(contactos) {
   );
   const blob = new Blob(["\uFEFF" + header + "\n" + rows.join("\n")], { type: "text/csv;charset=utf-8" });
   const url = URL.createObjectURL(blob);
-  const a = document.createElement("a"); a.href = url;
+  const a = document.createElement("a");
+  a.href = url;
   a.download = `contactos_${new Date().toISOString().split("T")[0]}.csv`;
-  a.click(); URL.revokeObjectURL(url);
+  a.click();
+  URL.revokeObjectURL(url);
 }
 
 // ── Print Case Summary ───────────────────────────────────────────────────────
@@ -119,8 +100,14 @@ td:first-child{font-weight:bold;width:180px;background:#f8fafc}
 <h2>Dados do Caso ${caso.id}</h2>
 <table>
 <tr><td>Nome do Aluno</td><td>${caso.nome}</td></tr>
+<tr><td>Sexo</td><td>${caso.sexo || "—"}</td></tr>
 <tr><td>Ano / Turma</td><td>${caso.turma}</td></tr>
 <tr><td>Data de Nascimento</td><td>${caso.dataNasc}</td></tr>
+<tr><td>Nacionalidade</td><td>${caso.nacionalidade || "—"}</td></tr>
+<tr><td>Concelho</td><td>${caso.concelho || "—"}</td></tr>
+<tr><td>ASE</td><td>${caso.ase || "—"}</td></tr>
+<tr><td>Ano Letivo Sinalização</td><td>${caso.anoLetivo || "—"}</td></tr>
+<tr><td>Tipologia</td><td>${caso.tipologia || "—"}</td></tr>
 <tr><td>Encarregado de Educação</td><td>${caso.nomeEE} — ${caso.contactoEE}</td></tr>
 <tr><td>Data de Entrada</td><td>${caso.dataEntrada}</td></tr>
 <tr><td>Motivo</td><td>${caso.motivo}</td></tr>
@@ -138,18 +125,19 @@ ${cts.length === 0 ? "<p>Sem contactos registados.</p>" : cts.map(ct => `<div cl
 <div class="footer">Documento gerado a ${new Date().toLocaleDateString("pt-PT")} — Confidencial</div>
 </body></html>`;
   const w = window.open("", "_blank");
-  w.document.write(html); w.document.close(); w.print();
+  w.document.write(html);
+  w.document.close();
+  w.print();
 }
 
-// ── Main App ─────────────────────────────────────────────────────────────────
 export default function App() {
   const [tab, setTab] = useState("dashboard");
   const [casos, setCasos] = useState([]);
   const [contactos, setContactos] = useState([]);
   const [loaded, setLoaded] = useState(false);
-  const [saving, setSaving] = useState(false);
 
-  const [casoModal, setCasoModal] = useState(null);
+  // modals
+  const [casoModal, setCasoModal] = useState(null);      // null | "new" | caso obj
   const [contactModal, setContactModal] = useState(null);
   const [detailCaso, setDetailCaso] = useState(null);
   const [confirmDelete, setConfirmDelete] = useState(null);
@@ -159,21 +147,21 @@ export default function App() {
   const [searchContactos, setSearchContactos] = useState("");
   const [showAlert, setShowAlert] = useState(false);
 
-  // ── Load from Supabase ──
+  // Load from storage
   useEffect(() => {
-    async function load() {
-      const [casosRes, contactosRes] = await Promise.all([
-        supabase.from("casos").select("*").order("created_at"),
-        supabase.from("contactos").select("*").order("created_at"),
-      ]);
-      if (casosRes.data) setCasos(casosRes.data.map(casoFromDB));
-      if (contactosRes.data) setContactos(contactosRes.data.map(contactoFromDB));
-      setLoaded(true);
+    try {
+      const c = localStorage.getItem(STORAGE_KEY);
+      const ct = localStorage.getItem(CONTACT_KEY);
+      setCasos(c ? JSON.parse(c) : DEMO_CASOS);
+      setContactos(ct ? JSON.parse(ct) : DEMO_CONTACTOS);
+    } catch {
+      setCasos(DEMO_CASOS);
+      setContactos(DEMO_CONTACTOS);
     }
-    load();
+    setLoaded(true);
   }, []);
 
-  // Alert for overdue actions
+  // Show alert on load if there are overdue actions
   useEffect(() => {
     if (loaded) {
       const today = new Date().toISOString().split("T")[0];
@@ -182,71 +170,53 @@ export default function App() {
     }
   }, [loaded, casos]);
 
-  // ── Next ID ──
+  const saveCasos = useCallback((data) => {
+    setCasos(data);
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); } catch {}
+  }, []);
+
+  const saveContactos = useCallback((data) => {
+    setContactos(data);
+    try { localStorage.setItem(CONTACT_KEY, JSON.stringify(data)); } catch {}
+  }, []);
+
   function nextId() {
     const nums = casos.map(c => parseInt(c.id.replace(/\D/g, ""))).filter(Boolean);
     return "C" + String(Math.max(0, ...nums) + 1).padStart(3, "0");
   }
 
-  // ── Save / Update Caso ──
-  async function saveCaso(form) {
-    setSaving(true);
+  function saveCaso(form) {
     if (casoModal === "new") {
-      const newCaso = { ...form, id: nextId() };
-      const { error } = await supabase.from("casos").insert(casoToDB(newCaso));
-      if (!error) setCasos(prev => [...prev, newCaso]);
+      saveCasos([...casos, { ...form, id: nextId() }]);
     } else {
-      const { error } = await supabase.from("casos").update(casoToDB(form)).eq("id", form.id);
-      if (!error) setCasos(prev => prev.map(c => c.id === form.id ? form : c));
+      saveCasos(casos.map(c => c.id === form.id ? form : c));
     }
-    setSaving(false);
     setCasoModal(null);
   }
 
-  // ── Delete Caso ──
-  async function deleteCaso(id) {
-    setSaving(true);
-    const { error } = await supabase.from("casos").delete().eq("id", id);
-    if (!error) {
-      setCasos(prev => prev.filter(c => c.id !== id));
-      setContactos(prev => prev.filter(c => c.idCaso !== id));
-    }
-    setSaving(false);
+  function deleteCaso(id) {
+    saveCasos(casos.filter(c => c.id !== id));
+    saveContactos(contactos.filter(c => c.idCaso !== id));
     setDetailCaso(null);
     setConfirmDelete(null);
   }
 
-  // ── Save Contact ──
-  async function saveContact(form) {
-    setSaving(true);
+  function saveContact(form) {
     if (!form.id) {
-      const newContact = { ...form, id: "ct" + Date.now() };
-      const { error } = await supabase.from("contactos").insert(contactoToDB(newContact));
-      if (!error) setContactos(prev => [...prev, newContact]);
+      saveContactos([...contactos, { ...form, id: "ct" + Date.now() }]);
     } else {
-      const { error } = await supabase.from("contactos").update(contactoToDB(form)).eq("id", form.id);
-      if (!error) setContactos(prev => prev.map(c => c.id === form.id ? form : c));
+      saveContactos(contactos.map(c => c.id === form.id ? form : c));
     }
     // Auto-update ultimoContacto on the case
     if (form.idCaso && form.data) {
       const caso = casos.find(c => c.id === form.idCaso);
       if (caso && (!caso.ultimoContacto || form.data >= caso.ultimoContacto)) {
-        const updated = { ...caso, ultimoContacto: form.data };
-        await supabase.from("casos").update({ ultimo_contacto: form.data }).eq("id", form.idCaso);
-        setCasos(prev => prev.map(c => c.id === form.idCaso ? updated : c));
+        saveCasos(casos.map(c => c.id === form.idCaso ? { ...c, ultimoContacto: form.data } : c));
       }
     }
-    setSaving(false);
     setContactModal(null);
   }
 
-  // ── Delete Contact ──
-  async function deleteContact(id) {
-    const { error } = await supabase.from("contactos").delete().eq("id", id);
-    if (!error) setContactos(prev => prev.filter(c => c.id !== id));
-  }
-
-  // ── Filters ──
   const filtered = casos.filter(c => {
     if (filterEstado !== "Todos" && c.estado !== filterEstado) return false;
     if (filterPrio !== "Todos" && c.prioridade !== filterPrio) return false;
@@ -269,14 +239,7 @@ export default function App() {
     <div style={{ fontFamily:"'DM Sans',sans-serif", background:"#f8fafc", minHeight:"100vh", color:"#1e293b" }}>
       <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=DM+Serif+Display&display=swap" rel="stylesheet" />
 
-      {/* Saving indicator */}
-      {saving && (
-        <div style={{ position:"fixed", top:8, right:16, background:"#1e3a5f", color:"white", padding:"6px 16px", borderRadius:8, fontSize:12, fontWeight:600, zIndex:999 }}>
-          A guardar...
-        </div>
-      )}
-
-      {/* Alert banner */}
+      {/* Alert banner for overdue actions */}
       {showAlert && urgentes.length > 0 && (
         <div style={{ background:"#fef2f2", borderBottom:"2px solid #fca5a5", padding:"12px 24px", display:"flex", justifyContent:"center", alignItems:"center", gap:12 }}>
           <span style={{ fontSize:14, color:"#991b1b", fontWeight:600 }}>
@@ -294,6 +257,7 @@ export default function App() {
             <div style={{ fontSize:11, letterSpacing:2, opacity:.6, textTransform:"uppercase", marginBottom:4 }}>Escola Secundária Marquês de Pombal</div>
             <div style={{ fontFamily:"'DM Serif Display',serif", fontSize:22, fontWeight:400 }}>Gestão de Casos Sociais</div>
           </div>
+          {/* Nav */}
           <div style={{ display:"flex", gap:4 }}>
             {[["dashboard","Dashboard"],["casos","Casos"],["contactos","Contactos"]].map(([key,label]) => (
               <button key={key} onClick={() => setTab(key)} style={{
@@ -313,6 +277,7 @@ export default function App() {
         {/* ── DASHBOARD ── */}
         {tab === "dashboard" && (
           <div>
+            {/* KPI cards */}
             <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(150px,1fr))", gap:14, marginBottom:28 }}>
               {[
                 { label:"Total de Casos", val: casos.length, color:"#1e3a5f", bg:"#e8f0fb" },
@@ -329,6 +294,7 @@ export default function App() {
             </div>
 
             <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:20 }}>
+              {/* Por estado */}
               <div style={{ background:"white", borderRadius:14, padding:22, boxShadow:"0 1px 4px rgba(0,0,0,.06)" }}>
                 <div style={{ fontWeight:700, marginBottom:16, fontSize:14 }}>Casos por Estado</div>
                 {ESTADOS.map(e => {
@@ -349,6 +315,7 @@ export default function App() {
                 })}
               </div>
 
+              {/* Ações urgentes */}
               <div style={{ background:"white", borderRadius:14, padding:22, boxShadow:"0 1px 4px rgba(0,0,0,.06)" }}>
                 <div style={{ fontWeight:700, marginBottom:16, fontSize:14, display:"flex", alignItems:"center", gap:8 }}>
                   Ações em Atraso
@@ -368,8 +335,9 @@ export default function App() {
               </div>
             </div>
 
+            {/* Export buttons */}
             <div style={{ marginTop:24, display:"flex", gap:10 }}>
-              <button onClick={() => exportCSV(casos)}
+              <button onClick={() => exportCSV(casos, contactos)}
                 style={{ background:"white", border:"1.5px solid #e2e8f0", padding:"10px 18px", borderRadius:10, cursor:"pointer", fontWeight:600, fontSize:13, fontFamily:"'DM Sans',sans-serif", color:"#1e3a5f" }}>
                 Exportar Casos (CSV)
               </button>
@@ -384,6 +352,7 @@ export default function App() {
         {/* ── CASOS ── */}
         {tab === "casos" && (
           <div>
+            {/* Toolbar */}
             <div style={{ display:"flex", gap:10, marginBottom:20, flexWrap:"wrap", alignItems:"center" }}>
               <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Pesquisar aluno ou ID..."
                 style={{ flex:1, minWidth:180, padding:"10px 14px", borderRadius:10, border:"1.5px solid #e2e8f0", fontSize:13, fontFamily:"'DM Sans',sans-serif", outline:"none" }} />
@@ -403,6 +372,7 @@ export default function App() {
               </button>
             </div>
 
+            {/* Cards */}
             <div style={{ display:"grid", gap:12 }}>
               {filtered.length === 0 && <div style={{ textAlign:"center", color:"#94a3b8", padding:40 }}>Nenhum caso encontrado.</div>}
               {filtered.map(c => {
@@ -464,7 +434,7 @@ export default function App() {
                     </div>
                     <div style={{ display:"flex", gap:8 }}>
                       <button onClick={() => setContactModal(ct)} style={{ background:"#f1f5f9", border:"none", borderRadius:8, padding:"6px 12px", cursor:"pointer", fontSize:12, fontFamily:"'DM Sans',sans-serif" }}>Editar</button>
-                      <button onClick={() => deleteContact(ct.id)} style={{ background:"#fee2e2", color:"#991b1b", border:"none", borderRadius:8, padding:"6px 12px", cursor:"pointer", fontSize:12, fontFamily:"'DM Sans',sans-serif" }}>Eliminar</button>
+                      <button onClick={() => saveContactos(contactos.filter(c=>c.id!==ct.id))} style={{ background:"#fee2e2", color:"#991b1b", border:"none", borderRadius:8, padding:"6px 12px", cursor:"pointer", fontSize:12, fontFamily:"'DM Sans',sans-serif" }}>Eliminar</button>
                     </div>
                   </div>
                   {ct.sumario && <div style={{ marginTop:10, fontSize:13, color:"#374151", borderTop:"1px solid #f1f5f9", paddingTop:10 }}>{ct.sumario}</div>}
@@ -493,7 +463,10 @@ export default function App() {
           <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:14 }}>
             {[
               ["Estado", detailCaso.estado], ["Prioridade", detailCaso.prioridade],
-              ["Data Nasc.", detailCaso.dataNasc], ["Data Entrada", detailCaso.dataEntrada],
+              ["Sexo", detailCaso.sexo], ["Data Nasc.", detailCaso.dataNasc],
+              ["Nacionalidade", detailCaso.nacionalidade], ["Concelho", detailCaso.concelho],
+              ["ASE", detailCaso.ase], ["Ano Letivo Sinalização", detailCaso.anoLetivo],
+              ["Tipologia", detailCaso.tipologia], ["Data Entrada", detailCaso.dataEntrada],
               ["EE", detailCaso.nomeEE], ["Contacto EE", detailCaso.contactoEE],
               ["Último Contacto", detailCaso.ultimoContacto], ["Próxima Ação", detailCaso.proximaAcao],
               ["Data Próx. Ação", detailCaso.dataProximaAcao], ["Entidades", detailCaso.entidades],
@@ -508,6 +481,7 @@ export default function App() {
           {detailCaso.motivo && <InfoBlock label="Motivo" val={detailCaso.motivo}/>}
           {detailCaso.observacoes && <InfoBlock label="Observações" val={detailCaso.observacoes}/>}
           {detailCaso.documentos && <InfoBlock label="Documentos Associados" val={detailCaso.documentos}/>}
+          {/* Contactos do caso — Timeline */}
           <div style={{ marginTop:20 }}>
             <div style={{ fontWeight:700, marginBottom:12, fontSize:14, display:"flex", justifyContent:"space-between", alignItems:"center" }}>
               <span>Contactos deste caso</span>
@@ -613,7 +587,9 @@ function CasoFormModal({ initial, onSave, onClose }) {
     return Object.keys(errs).length === 0;
   }
 
-  function handleSave() { if (validate()) onSave(form); }
+  function handleSave() {
+    if (validate()) onSave(form);
+  }
 
   return (
     <Modal onClose={onClose}>
@@ -621,7 +597,33 @@ function CasoFormModal({ initial, onSave, onClose }) {
       <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:14 }}>
         <Field label="Nome do Aluno" required><input style={errors.nome ? inputErrorStyle : inputStyle} value={form.nome} onChange={e=>set("nome",e.target.value)}/></Field>
         <Field label="Ano / Turma" required><input style={errors.turma ? inputErrorStyle : inputStyle} value={form.turma} onChange={e=>set("turma",e.target.value)}/></Field>
+        <Field label="Sexo">
+          <select style={inputStyle} value={form.sexo} onChange={e=>set("sexo",e.target.value)}>
+            <option value="">—</option>
+            {SEXOS.map(s=><option key={s}>{s}</option>)}
+          </select>
+        </Field>
         <Field label="Data de Nascimento"><input type="date" style={inputStyle} value={form.dataNasc} onChange={e=>set("dataNasc",e.target.value)}/></Field>
+        <Field label="Nacionalidade"><input style={inputStyle} value={form.nacionalidade} onChange={e=>set("nacionalidade",e.target.value)} placeholder="Ex: Portuguesa"/></Field>
+        <Field label="Concelho"><input style={inputStyle} value={form.concelho} onChange={e=>set("concelho",e.target.value)} placeholder="Ex: Lisboa"/></Field>
+        <Field label="ASE (Escalão)">
+          <select style={inputStyle} value={form.ase} onChange={e=>set("ase",e.target.value)}>
+            <option value="">—</option>
+            {ASE_ESCALOES.map(a=><option key={a}>{a}</option>)}
+          </select>
+        </Field>
+        <Field label="Ano Letivo Sinalização">
+          <select style={inputStyle} value={form.anoLetivo} onChange={e=>set("anoLetivo",e.target.value)}>
+            <option value="">—</option>
+            {ANOS_LETIVOS.map(a=><option key={a}>{a}</option>)}
+          </select>
+        </Field>
+        <Field label="Tipologia da Sinalização">
+          <select style={inputStyle} value={form.tipologia} onChange={e=>set("tipologia",e.target.value)}>
+            <option value="">—</option>
+            {TIPOLOGIAS.map(t=><option key={t}>{t}</option>)}
+          </select>
+        </Field>
         <Field label="Data de Entrada" required><input type="date" style={errors.dataEntrada ? inputErrorStyle : inputStyle} value={form.dataEntrada} onChange={e=>set("dataEntrada",e.target.value)}/></Field>
         <Field label="Nome do EE"><input style={inputStyle} value={form.nomeEE} onChange={e=>set("nomeEE",e.target.value)}/></Field>
         <Field label="Contacto EE"><input style={inputStyle} value={form.contactoEE} onChange={e=>set("contactoEE",e.target.value)}/></Field>
@@ -687,7 +689,9 @@ function ContactFormModal({ initial, casos, onSave, onClose }) {
     return Object.keys(errs).length === 0;
   }
 
-  function handleSave() { if (validate()) onSave(form); }
+  function handleSave() {
+    if (validate()) onSave(form);
+  }
 
   return (
     <Modal onClose={onClose}>
